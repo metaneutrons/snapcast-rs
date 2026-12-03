@@ -2,13 +2,19 @@ name: Contribution licence
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   issue_comment:
     types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number
+        required: true
+        type: number
 
-# A comment edit/deletion must supersede an earlier run for this PR.
 concurrency:
-  group: contribution-licence-${{ github.repository }}-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: contribution-licence-${{ github.event.pull_request.number || github.event.issue.number || inputs.pull_request }}
   cancel-in-progress: true
 
 permissions:
@@ -18,118 +24,20 @@ permissions:
   statuses: write
 
 jobs:
-  contribution-licence:
-    name: Contribution licence declaration
-    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request != null
+  declaration:
+    name: Verify contribution licence
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request != null
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
-      REPOSITORY: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-      EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pull_request }}
     steps:
-      # The checker and its tests come from trusted repository history, never
-      # from the untrusted pull request head.
-      - name: Check out trusted policy
-        uses: actions/checkout@v4
+      - name: Check out the policy from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
-          fetch-depth: 1
-      - name: Mark the API-verified head pending
-        run: |
-          set -euo pipefail
-          head_sha="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')"
-          test -n "$head_sha"
-          if [ -n "$EVENT_HEAD_SHA" ]; then
-            test "$head_sha" = "$EVENT_HEAD_SHA"
-          fi
-          gh api --method POST \
-            "repos/$REPOSITORY/statuses/$head_sha" \
-            -f state=pending \
-            -f context='contribution-licence/head' \
-            -f description='Contribution acceptance check is running.' \
-            -f target_url="$GITHUB_SERVER_URL/$REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            > "$RUNNER_TEMP/pending-status.json"
-      - name: Fetch pull request, commits and comments
-        id: fetch
-        run: |
-          set -euo pipefail
-          gh api \
-            -H 'Accept: application/vnd.github.html+json' \
-            "repos/$REPOSITORY/pulls/$PR_NUMBER" \
-            > "$RUNNER_TEMP/pull-request.json"
-          gh api --paginate --slurp \
-            "repos/$REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" \
-            | jq 'add' \
-            > "$RUNNER_TEMP/commits.json"
-          gh api --paginate --slurp \
-            "repos/$REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" \
-            | jq 'add' \
-            > "$RUNNER_TEMP/comments.json"
-      - name: Verify authenticated acceptance and human sign-offs
-        id: verify
-        run: |
-          set -euo pipefail
-          python3 scripts/test-contribution-license.py
-          python3 scripts/check-contribution-license.py \
-            "$RUNNER_TEMP/pull-request.json" \
-            "$RUNNER_TEMP/commits.json" \
-            "$RUNNER_TEMP/comments.json"
-      - name: Publish head-bound status
-        if: always()
-        env:
-          CHECK_RESULT: ${{ steps.verify.outcome }}
-        run: |
-          set -euo pipefail
-          head_sha="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')"
-          test -n "$head_sha"
-          if [ -n "$EVENT_HEAD_SHA" ]; then
-            test "$head_sha" = "$EVENT_HEAD_SHA"
-          fi
-          if [ "$CHECK_RESULT" = "success" ]; then
-            state=success
-            description='Authenticated contribution acceptance and provenance check passed.'
-            if ! snapshot_head="$(jq -er '.head.sha' "$RUNNER_TEMP/pull-request.json")"; then
-              state=failure
-              description='The pull request snapshot is incomplete.'
-            elif [ "$head_sha" != "$snapshot_head" ]; then
-              state=failure
-              description='The pull request head changed while the check was running.'
-            elif ! snapshot_last_commit="$(jq -er '.[-1].sha' "$RUNNER_TEMP/commits.json")"; then
-              state=failure
-              description='The commit snapshot is incomplete.'
-            elif [ "$snapshot_last_commit" != "$snapshot_head" ]; then
-              state=failure
-              description='The commit snapshot does not reach the pull request head.'
-            elif ! gh api --paginate --slurp \
-                "repos/$REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" \
-                | jq 'add' > "$RUNNER_TEMP/final-comments.json"; then
-              state=failure
-              description='The final comment snapshot could not be retrieved.'
-            else
-              initial_relevant="$(jq -cS \
-                '[.[] | select((.body // "") | startswith("I accept CONTRIBUTION-LICENSE v1"))] | sort_by(.id)' \
-                "$RUNNER_TEMP/comments.json")"
-              final_relevant="$(jq -cS \
-                '[.[] | select((.body // "") | startswith("I accept CONTRIBUTION-LICENSE v1"))] | sort_by(.id)' \
-                "$RUNNER_TEMP/final-comments.json")"
-              if [ "$initial_relevant" != "$final_relevant" ]; then
-                state=failure
-                description='A contribution acceptance comment changed while the check was running.'
-              fi
-            fi
-          else
-            state=failure
-            description='Contribution acceptance or provenance check failed.'
-          fi
-          status="$(gh api --method POST \
-            "repos/$REPOSITORY/statuses/$head_sha" \
-            -f state="$state" \
-            -f context='contribution-licence/head' \
-            -f description="$description" \
-            -f target_url="$GITHUB_SERVER_URL/$REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
-          printf '%s' "$status" | jq -e \
-            --arg sha "$head_sha" \
-            --arg state "$state" \
-            '.sha == $sha and .context == "contribution-licence/head" and .state == $state'
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - name: Verify and report on the pull request's test merge commit
+        run: python3 -I scripts/check-contribution-license.py "$GITHUB_REPOSITORY" "$PR_NUMBER"

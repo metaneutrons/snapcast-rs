@@ -144,30 +144,19 @@ exactly:
 
    `I accept CONTRIBUTION-LICENSE v1 for my contribution to this pull request, including Fabian Schmieder's right to use, relicense, and sublicense it without copyleft.`
 
-For a `Co-authored-by` trailer, the co-author must post this exact comment,
-followed by one blank line and an identity line in the stated format:
+The pull request author, each commit author and each named co-author must
+post their own acceptance. The GitHub account posting the comment must match
+GitHub's attribution of the commit author or co-author. Each commit author
+and co-author must also add a matching `Signed-off-by:` trailer. The sign-off
+records provenance alongside the authenticated acceptance comment.
 
-   `I accept CONTRIBUTION-LICENSE v1 for my contribution to this pull request, including Fabian Schmieder's right to use, relicense, and sublicense it without copyleft.
-   
-   Contributor: Full Name <email>`
+The project owner and approved project bots are exempt for their own work on
+pull requests from within the same repository. All other contributors must
+complete the acceptance steps. The Contributor's assurances in section 6
+continue to apply.
 
-The pull-request checkbox is only an administrative reminder. It is editable
-by repository participants and is not acceptance. A `Signed-off-by:` trailer is
-provenance evidence and is not a substitute for the authenticated comment.
-Account authentication proves control of a GitHub account, not copyright
-ownership. The Contributor's assurances in section 6 and any required manual
-rights review remain necessary. The automated check verifies the account
-attached to each human commit author, the complete commit list, an unedited
-acceptance comment, and the sign-off trailer. It fails closed if any of these
-cannot be verified.
-
-The GitHub API does not map a `Co-authored-by` email to an authenticated
-account. Before merge, a maintainer must therefore manually confirm that each
-co-author's authenticated comment account is the named rights holder. If that
-identity check cannot be made, do not merge the contribution. Project bot
-commits do not need a human acceptance comment, but any human co-author still
-does. A new version applies only to contributions accepted after that version
-is published. No later version changes an earlier grant unless the relevant
+A new version applies only to contributions accepted after that version is
+published. No later version changes an earlier grant unless the relevant
 Contributor completes a new acceptance.
 
 

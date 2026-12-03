@@ -14,7 +14,7 @@ OWNER = "metaneutrons"
 
 
 def user(login: str) -> dict[str, str]:
-    return {"login": login, "type": "User"}
+    return {"login": login, "type": "Bot" if login.endswith("[bot]") else "User"}
 
 
 def commit(
@@ -38,12 +38,9 @@ def commit(
 def acceptance(
     login: str,
     *,
-    identity: str | None = None,
     edited: bool = False,
 ) -> dict[str, object]:
     body = DECLARATION
-    if identity is not None:
-        body += "\n\nContributor: " + identity
     return {
         "user": user(login),
         "body": body,
@@ -58,6 +55,7 @@ def pr(
     *,
     body: str = "",
     count: int | None = None,
+    internal: bool = False,
 ) -> dict:
     return {
         "user": user(opener),
@@ -65,18 +63,22 @@ def pr(
         "body_html": "",
         "body": body,
         "head": {
-            "repo": {"id": 2},
+            "repo": {"id": 1 if internal else 2},
             "sha": commits[-1]["sha"] if commits else None,
         },
         "base": {"repo": {"id": 1}},
     }
 
 
+def check(pull, commits, comments, coauthors=None):
+    return CHECKER["check"](pull, commits, comments, lambda _: coauthors or {})
+
+
 class ContributionLicenceTests(unittest.TestCase):
     def test_external_author_needs_authenticated_acceptance_and_signoff(self) -> None:
         c = commit("alice", trailers="Signed-off-by: alice <alice@example.org>")
         self.assertEqual(
-            CHECKER["check"](
+            check(
                 pr("alice", [c]), [c], [acceptance("alice")]
             ),
             [],
@@ -85,17 +87,17 @@ class ContributionLicenceTests(unittest.TestCase):
     def test_edit_or_description_cannot_substitute_for_acceptance(self) -> None:
         c = commit("alice", trailers="Signed-off-by: alice <alice@example.org>")
         body = "- [x] " + DECLARATION
-        problems = CHECKER["check"](pr("alice", [c], body=body), [c], [])
-        self.assertTrue(any("account-authenticated" in problem for problem in problems))
+        problems = check(pr("alice", [c], body=body), [c], [])
+        self.assertTrue(any("unedited CLA comment" in problem for problem in problems))
 
-        problems = CHECKER["check"](
+        problems = check(
             pr("alice", [c]), [c], [acceptance("alice", edited=True)]
         )
-        self.assertTrue(any("account-authenticated" in problem for problem in problems))
+        self.assertTrue(any("unedited CLA comment" in problem for problem in problems))
 
     def test_every_human_commit_author_needs_a_matching_signoff(self) -> None:
         c = commit("alice")
-        problems = CHECKER["check"](
+        problems = check(
             pr("alice", [c]), [c], [acceptance("alice")]
         )
         self.assertTrue(any("Signed-off-by" in problem for problem in problems))
@@ -110,13 +112,16 @@ class ContributionLicenceTests(unittest.TestCase):
         )
         comments = [
             acceptance("alice"),
-            acceptance("bob-account", identity="Bob <bob@example.org>"),
+            acceptance("bob-account"),
         ]
-        problems = CHECKER["check"](pr("alice", [c]), [c], comments)
-        self.assertTrue(any("co-author without" in problem for problem in problems))
+        problems = check(pr("alice", [c]), [c], comments)
+        self.assertTrue(any("co-author Signed-off-by" in problem for problem in problems))
 
         c["commit"]["message"] += "\nSigned-off-by: Bob <bob@example.org>"
-        self.assertEqual(CHECKER["check"](pr("alice", [c]), [c], comments), [])
+        resolved = {"bob@example.org": "bob-account"}
+        self.assertEqual(check(pr("alice", [c]), [c], comments, resolved), [])
+        impostor_comments = [acceptance("alice"), acceptance("different-account")]
+        self.assertTrue(check(pr("alice", [c]), [c], impostor_comments, resolved))
 
     def test_coauthor_identity_is_not_exempt_by_name(self) -> None:
         c = commit(
@@ -126,10 +131,10 @@ class ContributionLicenceTests(unittest.TestCase):
                 "Signed-off-by: alice <alice@example.org>"
             ),
         )
-        problems = CHECKER["check"](
+        problems = check(
             pr("alice", [c]), [c], [acceptance("alice")]
         )
-        self.assertTrue(any("identity acceptance" in problem for problem in problems))
+        self.assertTrue(any("GitHub co-author" in problem for problem in problems))
 
     def test_trailers_inside_code_are_not_signoffs(self) -> None:
         c = commit("alice")
@@ -138,7 +143,7 @@ class ContributionLicenceTests(unittest.TestCase):
             "fix: exercise checker\n\n" + fence + "\n"
             "Signed-off-by: alice <alice@example.org>\n" + fence
         )
-        problems = CHECKER["check"](
+        problems = check(
             pr("alice", [c]), [c], [acceptance("alice")]
         )
         self.assertTrue(any("Signed-off-by" in problem for problem in problems))
@@ -147,7 +152,7 @@ class ContributionLicenceTests(unittest.TestCase):
         c = commit(
             "alice", trailers="Signed-off-by: alice <alice@example.org>"
         )
-        problems = CHECKER["check"](
+        problems = check(
             pr("alice", [c], count=2), [c], [acceptance("alice")]
         )
         self.assertTrue(any("complete commit list" in problem for problem in problems))
@@ -157,34 +162,29 @@ class ContributionLicenceTests(unittest.TestCase):
             OWNER, trailers="Signed-off-by: maintainer <metaneutrons@example.org>"
         )
         self.assertTrue(
-            CHECKER["check"](pr(OWNER, [maintainer_commit]), [maintainer_commit], [])
+            check(pr(OWNER, [maintainer_commit]), [maintainer_commit], [])
         )
 
-        bot = user("dependabot[bot]")
+        self.assertEqual(
+            check(pr(OWNER, [maintainer_commit], internal=True), [maintainer_commit], []),
+            [],
+        )
         bot_commit = commit("dependabot[bot]")
-        bot_pr = {
-            "user": bot,
-            "commits": 1,
-            "body_html": "",
-            "body": "",
-            "head": {"sha": bot_commit["sha"]},
-        }
-        self.assertEqual(CHECKER["check"](bot_pr, [bot_commit], []), [])
-
+        bot_pr = pr("dependabot[bot]", [bot_commit], internal=True)
+        self.assertEqual(check(bot_pr, [bot_commit], []), [])
+        self.assertTrue(check(pr("alice", [bot_commit]), [bot_commit], [acceptance("alice")]))
         unknown_bot = commit("other[bot]")
-        unknown_pr = {
-            "user": user("other[bot]"),
-            "commits": 1,
-            "body_html": "",
-            "body": "",
-            "head": {"sha": unknown_bot["sha"]},
-        }
-        self.assertTrue(CHECKER["check"](unknown_pr, [unknown_bot], []))
+        self.assertTrue(check(pr("other[bot]", [unknown_bot]), [unknown_bot], []))
+
+    def test_external_opener_must_accept_even_when_only_commit_author_signed(self):
+        c = commit("alice", trailers="Signed-off-by: alice <alice@example.org>")
+        self.assertTrue(check(pr("bob", [c]), [c], [acceptance("alice")]))
+        self.assertEqual(check(pr("bob", [c]), [c], [acceptance("alice"), acceptance("bob")]), [])
 
     def test_description_version_does_not_count_as_acceptance(self) -> None:
         c = commit("alice", trailers="Signed-off-by: alice <alice@example.org>")
         old = "- [x] I accept CONTRIBUTION-LICENSE v2 for my contribution."
-        self.assertTrue(CHECKER["check"](pr("alice", [c], body=old), [c], []))
+        self.assertTrue(check(pr("alice", [c], body=old), [c], []))
 
 
 if __name__ == "__main__":

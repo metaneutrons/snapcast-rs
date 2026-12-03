@@ -155,31 +155,18 @@ veröffentlicht. Der Kommentar muss genau lauten:
 
    `I accept CONTRIBUTION-LICENSE v1 for my contribution to this pull request, including Fabian Schmieder's right to use, relicense, and sublicense it without copyleft.`
 
-Für einen `Co-authored-by`-Trailer veröffentlicht der Co-Author denselben
-Kommentar, gefolgt von einer Leerzeile und einer Identitätszeile im folgenden
-Format:
+Der Autor des Pull Requests, jeder Commit-Autor und jeder genannte Co-Autor
+muss einen eigenen Annahmekommentar veröffentlichen. Das kommentierende Konto
+muss mit dem von GitHub zugeordneten Autorenkonto übereinstimmen. Jeder
+Commit-Autor und Co-Autor muss zusätzlich einen passenden `Signed-off-by:`-Trailer
+hinzufügen. Dieser dokumentiert neben dem authentifizierten Annahmekommentar
+die Herkunft des Beitrags.
 
-   `I accept CONTRIBUTION-LICENSE v1 for my contribution to this pull request, including Fabian Schmieder's right to use, relicense, and sublicense it without copyleft.
-   
-   Contributor: Full Name <email>`
+Der Projekteigentümer und zugelassene Projektbots sind für eigene Beiträge in
+Pull Requests aus demselben Repository von diesen Schritten befreit. Alle
+übrigen Contributors müssen die Annahmeschritte durchführen. Die Zusicherungen
+in Abschnitt 6 gelten weiter.
 
-Die Checkbox im Pull Request ist nur eine administrative Erinnerung. Sie kann
-von Repository-Teilnehmern bearbeitet werden und ist keine Annahme. Ein
-`Signed-off-by:`-Trailer belegt die Herkunft und ersetzt den
-authentifizierten Kommentar nicht. Die Authentifizierung belegt nur die
-Kontrolle über ein GitHub-Konto, nicht das Urheberrecht. Die Zusicherungen des
-Contributors in Abschnitt 6 und erforderliche manuelle Rechteprüfungen bleiben
-notwendig. Die automatisierte Prüfung kontrolliert das Konto jedes menschlichen
-Commit-Autors, die vollständige Commit-Liste, einen unbearbeiteten
-Annahmekommentar und den Sign-off-Trailer. Kann etwas davon nicht verifiziert
-werden, schlägt sie fehl.
-
-Die GitHub-API ordnet eine `Co-authored-by`-E-Mail-Adresse keinem
-authentifizierten Konto zu. Vor dem Merge muss daher ein Maintainer manuell
-bestätigen, dass das authentifizierte Kommentar-Konto dem genannten
-Rechteinhaber entspricht. Ist diese Identitätsprüfung nicht möglich, darf der
-Beitrag nicht gemergt werden. Commits von Projektbots benötigen keinen
-menschlichen Annahmekommentar; menschliche Co-Autoren benötigen ihn weiterhin.
 Eine neue Fassung gilt nur für Beiträge, die nach ihrer Veröffentlichung
 angenommen werden. Eine spätere Fassung ändert eine frühere Einräumung nicht,
 sofern der betreffende Contributor die Annahme nicht erneut erklärt.

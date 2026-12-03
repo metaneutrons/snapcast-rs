@@ -173,6 +173,11 @@ class ContributionLicenceTests(unittest.TestCase):
         bot_pr = pr("dependabot[bot]", [bot_commit], internal=True)
         self.assertEqual(check(bot_pr, [bot_commit], []), [])
         self.assertTrue(check(pr("alice", [bot_commit]), [bot_commit], [acceptance("alice")]))
+        release_commits = [bot_commit, maintainer_commit]
+        self.assertEqual(
+            check(pr("dependabot[bot]", release_commits, internal=True), release_commits, []),
+            [],
+        )
         unknown_bot = commit("other[bot]")
         self.assertTrue(check(pr("other[bot]", [unknown_bot]), [unknown_bot], []))
 

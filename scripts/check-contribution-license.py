@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -55,9 +56,9 @@ def exempt(user, pr):
 
     account = login(user)
     opener = login(pr["user"])
-    if account == OWNER:
-        return opener == OWNER
-    return (user or {}).get("type") == "Bot" and account in PROJECT_BOTS and opener in PROJECT_BOTS
+    if opener != OWNER and opener not in PROJECT_BOTS:
+        return False
+    return account == OWNER or ((user or {}).get("type") == "Bot" and account in PROJECT_BOTS)
 
 
 def acceptance_logins(comments):
@@ -154,10 +155,12 @@ def merge_candidate(repo, pr_path):
 
 
 def publish(repo, sha, state, description):
+    run_id = os.environ["GITHUB_RUN_ID"]
     api(
         f"repos/{repo}/statuses/{sha}", "--method", "POST",
         "-f", f"state={state}", "-f", f"context={CONTEXT}",
         "-f", f"description={description}",
+        "-f", f"target_url=https://github.com/{repo}/actions/runs/{run_id}",
     )
 
 

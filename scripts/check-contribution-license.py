@@ -148,7 +148,9 @@ def merge_candidate(repo, pr_path):
             return None, None
         if pr["mergeable"] and sha:
             parents = api(f"repos/{repo}/git/commits/{sha}")["parents"]
-            if [parent["sha"] for parent in parents] == [pr["base"]["sha"], pr["head"]["sha"]]:
+            # The pull request's base SHA can still describe the original base.
+            base_sha = api(f"repos/{repo}/git/ref/heads/main")["object"]["sha"]
+            if [parent["sha"] for parent in parents] == [base_sha, pr["head"]["sha"]]:
                 return pr, sha
         time.sleep(2)
     raise ValueError("GitHub did not return a current test merge commit")

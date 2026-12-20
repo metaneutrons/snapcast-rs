@@ -1,31 +1,14 @@
 #!/usr/bin/env python3
-"""Verify the licence files included in crates and binary release archives."""
+"""Verify the licence files included in binary release archives."""
 
 from pathlib import Path
-import subprocess
-import sys
+import runpy
 import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LICENCES = ("LICENSE", "LICENSES/Apache-2.0.txt")
-CRATES = ("snapcast-proto", "snapcast-client", "snapcast-server")
-
-
-def check_crates() -> None:
-    for crate in CRATES:
-        directory = ROOT / "crates" / crate
-        for licence in LICENCES:
-            if (directory / licence).read_bytes() != (ROOT / licence).read_bytes():
-                raise ValueError(f"{crate}/{licence} differs from the canonical file")
-
-        listing = subprocess.check_output(
-            ["cargo", "package", "--list", "--locked", "-p", crate],
-            cwd=ROOT, text=True,
-        ).splitlines()
-        for licence in LICENCES:
-            if licence not in listing:
-                raise ValueError(f"{licence} is missing from the {crate} package")
+PACKAGE = runpy.run_path(str(ROOT / "scripts/package-release-binaries.py"))["package"]
 
 
 def check_binaries(target: str, extension: str, legacy: bool = False) -> None:
@@ -48,11 +31,7 @@ def check_binaries(target: str, extension: str, legacy: bool = False) -> None:
             (licence_root / "LICENSE").write_bytes((ROOT / "LICENSE").read_bytes())
             licences = ("LICENSE",)
 
-        subprocess.run(
-            [sys.executable, "-I", str(ROOT / "scripts/package-release-binaries.py"),
-             target, str(binaries), str(dist), "--licence-root", str(licence_root)],
-            check=True,
-        )
+        PACKAGE(target, binaries, dist, licence_root)
         for asset, payload in expected.items():
             if (dist / asset).read_bytes() != payload:
                 raise ValueError(f"Incorrect binary asset: {asset}")
@@ -67,8 +46,7 @@ def check_binaries(target: str, extension: str, legacy: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    check_crates()
     check_binaries("x86_64-unknown-linux-gnu", "")
     check_binaries("x86_64-pc-windows-msvc", ".exe")
     check_binaries("x86_64-unknown-linux-gnu", "", legacy=True)
-    print("All published crates and binary packages include both canonical licence files.")
+    print("Binary packages include the applicable canonical licence files.")

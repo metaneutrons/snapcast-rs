@@ -233,11 +233,11 @@ jobs:
             fi
 
             if [[ "$licences_verified" == false ]]; then
-              if [[ ! -f scripts/test-license-packaging.py ]]; then
+              if [[ ! -f scripts/test-license-packaging.sh ]]; then
                 echo "::error::This revision does not include the crate licence packaging check."
                 exit 1
               fi
-              python3 -I scripts/test-license-packaging.py
+              bash scripts/test-license-packaging.sh
               licences_verified=true
             fi
             cargo publish --locked -p "$package_name"

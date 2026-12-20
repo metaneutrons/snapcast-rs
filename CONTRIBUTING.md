@@ -64,5 +64,5 @@ notices as required by section 4.
 Each published library crate includes copies of the repository's `LICENSE`
 and `LICENSES/Apache-2.0.txt`. Update the crate-local copies when the canonical
 files change. CI checks their contents and Cargo package inclusion with
-`python3 -I scripts/test-license-packaging.py`. Binary release archives include
+`bash scripts/test-license-packaging.sh`. Binary release archives include
 both texts alongside the executables.

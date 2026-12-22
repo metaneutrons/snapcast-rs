@@ -146,6 +146,9 @@ pub enum ClientCommand {
     Stop,
 }
 
+/// Version of this library, sent in Hello unless the embedder sets its own.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// Configuration for the embeddable client.
 #[derive(Debug, Clone)]
 pub struct ClientConfig {
@@ -210,6 +213,7 @@ impl Default for ClientConfig {
 /// The embeddable Snapcast client.
 pub struct SnapClient {
     config: ClientConfig,
+    client_version: String,
     event_tx: mpsc::Sender<ClientEvent>,
     command_tx: mpsc::Sender<ClientCommand>,
     command_rx: Option<mpsc::Receiver<ClientCommand>>,
@@ -239,6 +243,7 @@ impl SnapClient {
         )));
         let client = Self {
             config,
+            client_version: VERSION.into(),
             event_tx,
             command_tx,
             command_rx: Some(command_rx),
@@ -254,6 +259,13 @@ impl SnapClient {
         self.command_tx.clone()
     }
 
+    /// Set the client version sent in Hello, which user interfaces show next to
+    /// [`ClientConfig::client_name`]. Default: the version of this library.
+    /// Takes effect at the next [`SnapClient::run`].
+    pub fn set_client_version(&mut self, version: impl Into<String>) {
+        self.client_version = version.into();
+    }
+
     /// Run the client. Blocks until stopped or a fatal error occurs.
     pub async fn run(&mut self) -> anyhow::Result<()> {
         let command_rx = self
@@ -263,6 +275,7 @@ impl SnapClient {
 
         let mut ctrl = controller::Controller::new(
             self.config.clone(),
+            self.client_version.clone(),
             self.event_tx.clone(),
             command_rx,
             self.audio_tx.clone(),
@@ -275,6 +288,14 @@ impl SnapClient {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use snapcast_proto::message::base::BaseMessage;
+    use snapcast_proto::message::factory::{self, MessagePayload};
+    use snapcast_proto::message::hello::Hello;
+    use tokio::io::AsyncReadExt;
+    use tokio::net::TcpListener;
+
     use super::*;
 
     #[tokio::test]
@@ -289,5 +310,53 @@ mod tests {
 
         let err = client.run().await.unwrap_err();
         assert!(err.to_string().contains("websocket audio transport"));
+    }
+
+    /// Runs a client against a local listener and returns the Hello it sends.
+    async fn received_hello(client_version: Option<&str>) -> Hello {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let config = ClientConfig {
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            client_name: "embedder".into(),
+            ..ClientConfig::default()
+        };
+        let (mut client, _events, _audio_rx) = SnapClient::new(config);
+        if let Some(version) = client_version {
+            client.set_client_version(version);
+        }
+
+        let read_hello = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut header = [0u8; BaseMessage::HEADER_SIZE];
+            socket.read_exact(&mut header).await.unwrap();
+            let base = BaseMessage::read_from(&mut header.as_slice()).unwrap();
+            let mut payload = vec![0u8; base.size as usize];
+            socket.read_exact(&mut payload).await.unwrap();
+            match factory::deserialize(base, &payload).unwrap().payload {
+                MessagePayload::Hello(hello) => hello,
+                other => panic!("expected Hello, got {other:?}"),
+            }
+        };
+        tokio::select! {
+            hello = tokio::time::timeout(Duration::from_secs(5), read_hello) => {
+                hello.expect("no Hello received")
+            }
+            result = client.run() => panic!("client stopped early: {result:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn hello_has_the_library_version_by_default() {
+        let hello = received_hello(None).await;
+        assert_eq!(hello.client_name, "embedder");
+        assert_eq!(hello.version, env!("CARGO_PKG_VERSION"));
+    }
+
+    #[tokio::test]
+    async fn hello_has_the_version_of_the_embedder() {
+        let hello = received_hello(Some("1.2.3-embedder")).await;
+        assert_eq!(hello.client_name, "embedder");
+        assert_eq!(hello.version, "1.2.3-embedder");
     }
 }

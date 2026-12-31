@@ -102,6 +102,9 @@ let config = ClientConfig {
 // Create client — returns event receiver and audio output receiver
 let (mut client, events, mut audio_rx) = SnapClient::new(config);
 
+// Optional: report your application's version instead of the library's
+client.set_client_version(env!("CARGO_PKG_VERSION"));
+
 // Run (blocks, reconnects on error)
 tokio::spawn(async move { client.run().await });
 

@@ -18,7 +18,6 @@ use crate::stream::{PcmChunk, SampleEncoding, Stream};
 use crate::time_provider::TimeProvider;
 use crate::{ClientCommand, ClientEvent};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_RECONNECT_DELAY_SECS: u32 = 30;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);
@@ -27,6 +26,8 @@ const QUICK_SYNC_INTERVAL: Duration = Duration::from_millis(100);
 /// Main orchestrator wiring connection, decoder, stream, and audio output.
 pub struct Controller {
     settings: crate::ClientConfig,
+    /// Client version sent in Hello.
+    client_version: String,
     connection: SnapConnection,
     time_provider: Arc<Mutex<TimeProvider>>,
     stream: Option<Arc<Mutex<Stream>>>,
@@ -43,6 +44,7 @@ impl Controller {
     /// Create a new controller with the given settings and event channels.
     pub fn new(
         settings: crate::ClientConfig,
+        client_version: String,
         event_tx: mpsc::Sender<ClientEvent>,
         command_rx: mpsc::Receiver<ClientCommand>,
         audio_tx: mpsc::Sender<crate::AudioFrame>,
@@ -54,6 +56,7 @@ impl Controller {
         Ok(Self {
             connection,
             settings,
+            client_version,
             time_provider,
             stream: Some(stream),
             decoder: None,
@@ -130,7 +133,7 @@ impl Controller {
         let hello = Hello {
             mac: mac.clone(),
             host_name: hostname(),
-            version: VERSION.to_string(),
+            version: self.client_version.clone(),
             client_name: self.settings.client_name.clone(),
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
@@ -459,6 +462,7 @@ mod tests {
         };
         let ctrl = Controller::new(
             cfg,
+            crate::VERSION.into(),
             event_tx,
             cmd_rx,
             audio_tx,
@@ -615,8 +619,16 @@ mod tests {
             host: String::new(),
             ..Default::default()
         };
-        let mut ctrl =
-            Controller::new(cfg, event_tx, cmd_rx, audio_tx, time_provider, stream).unwrap();
+        let mut ctrl = Controller::new(
+            cfg,
+            crate::VERSION.into(),
+            event_tx,
+            cmd_rx,
+            audio_tx,
+            time_provider,
+            stream,
+        )
+        .unwrap();
         assert!(ctrl.session().await.is_err());
     }
 }
